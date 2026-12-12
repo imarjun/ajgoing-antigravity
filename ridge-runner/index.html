@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ridge Runner — Retro Himalayan Endless Runner</title>
+  <meta name="description" content="Ridge Runner is a lightweight retro 2D endless runner set across a snowy Himalayan mountain ridge under a starry night sky." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23071321'/%3E%3Cpolygon points='4,26 15,7 28,26' fill='%23234a66'/%3E%3Cpolygon points='15,7 11,14 15,12 19,15 21,14' fill='%23eef8fc'/%3E%3Ccircle cx='24' cy='9' r='2.5' fill='%23f5ca5c'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="cabinet" aria-label="Ridge Runner Game">
+    <header class="hud" aria-label="Game status">
+      <div class="hud-brand">
+        <span class="brand-peak" aria-hidden="true">▲</span>
+        <h1 class="brand-title">RIDGE RUNNER</h1>
+      </div>
+
+      <div class="hud-stats" role="status" aria-live="polite">
+        <div class="stat">
+          <span class="stat-label">SCORE</span>
+          <span id="score-value" class="stat-value">00000</span>
+        </div>
+        <div class="stat stat-stars">
+          <span class="stat-label">STARS</span>
+          <span id="stars-value" class="stat-value">★ 0</span>
+        </div>
+        <div class="stat stat-best">
+          <span class="stat-label">BEST</span>
+          <span id="best-value" class="stat-value">00000</span>
+        </div>
+        <div class="stat stat-pace">
+          <span class="stat-label">PACE</span>
+          <span id="pace-value" class="stat-value">1.0×</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="pause-btn" class="icon-btn" type="button" aria-label="Pause or resume game" title="Pause (P)" hidden>
+          PAUSE
+        </button>
+        <button id="mute-btn" class="icon-btn" type="button" aria-label="Toggle sound effects" aria-pressed="false" title="Toggle Sound (M)">
+          SFX: ON
+        </button>
+      </div>
+    </header>
+
+    <section class="stage-wrap">
+      <canvas
+        id="game-canvas"
+        width="900"
+        height="420"
+        aria-label="Ridge Runner playfield. Press Space, Up Arrow, or Click to jump."
+      ></canvas>
+
+      <!-- Start Overlay -->
+      <div id="start-overlay" class="overlay" role="dialog" aria-modal="false" aria-labelledby="start-heading">
+        <div class="overlay-card">
+          <p class="overlay-kicker">HIMALAYAN NIGHT EXPEDITION</p>
+          <h2 id="start-heading" class="overlay-title">RIDGE RUNNER</h2>
+          <p class="overlay-desc">
+            Sprint across the moonlit snow ridge. Leap over jagged alpine boulders and glacial crevasses while catching glowing stars for <strong>+50</strong> bonus points.
+          </p>
+
+          <div class="controls-row" aria-label="Controls">
+            <span class="key-hint"><kbd>SPACE</kbd> / <kbd>↑</kbd> / <kbd>CLICK</kbd> Jump</span>
+            <span class="key-hint">Hold longer for higher leaps</span>
+          </div>
+
+          <p id="start-best-banner" class="best-banner" hidden>
+            CURRENT RECORD: <strong id="start-best-score">0</strong>
+          </p>
+
+          <button id="start-btn" class="primary-btn" type="button">
+            START RUN
+          </button>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pause-overlay" class="overlay" role="dialog" aria-modal="false" aria-labelledby="pause-heading" hidden>
+        <div class="overlay-card overlay-card--compact">
+          <p class="overlay-kicker">EXPEDITION PAUSED</p>
+          <h2 id="pause-heading" class="overlay-title">CATCH YOUR BREATH</h2>
+          <button id="resume-btn" class="primary-btn" type="button">
+            RESUME RUN
+          </button>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div id="gameover-overlay" class="overlay" role="dialog" aria-modal="false" aria-labelledby="gameover-heading" hidden>
+        <div class="overlay-card">
+          <p id="gameover-reason" class="overlay-kicker">RUN ENDED</p>
+          <h2 id="gameover-heading" class="overlay-title">GAME OVER</h2>
+
+          <p id="new-best-badge" class="new-best-badge" hidden>★ NEW HIGH SCORE ★</p>
+
+          <div class="summary-grid">
+            <div class="summary-item">
+              <span class="summary-label">FINAL SCORE</span>
+              <span id="final-score" class="summary-value">0</span>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">STARS CAUGHT</span>
+              <span id="final-stars" class="summary-value summary-stars">★ 0</span>
+            </div>
+            <div class="summary-item">
+              <span class="summary-label">HIGH SCORE</span>
+              <span id="final-best" class="summary-value">0</span>
+            </div>
+          </div>
+
+          <button id="restart-btn" class="primary-btn" type="button">
+            PLAY AGAIN
+          </button>
+          <p class="restart-hint">Press <kbd>SPACE</kbd> or <kbd>↑</kbd> to run again</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer-bar">
+      <span><kbd>SPACE</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> / Tap to jump</span>
+      <span><kbd>P</kbd> Pause &nbsp;·&nbsp; <kbd>M</kbd> Sound</span>
+    </footer>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
