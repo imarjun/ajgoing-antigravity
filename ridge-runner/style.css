@@ -147,6 +147,17 @@ body {
   transform: translateY(1px);
 }
 
+.icon-btn--fire {
+  background: rgba(230, 107, 66, 0.2);
+  border-color: rgba(230, 107, 66, 0.58);
+  color: #ffd7c4;
+}
+
+.icon-btn--fire:hover {
+  background: rgba(230, 107, 66, 0.34);
+  border-color: rgba(242, 124, 84, 0.85);
+}
+
 .icon-btn:focus-visible,
 .primary-btn:focus-visible {
   outline: 2px solid var(--accent-gold);

@@ -36,6 +36,9 @@
       </div>
 
       <div class="hud-actions">
+        <button id="fire-btn" class="icon-btn icon-btn--fire" type="button" aria-label="Fire flare blaster" title="Fire Gun (Q)" hidden>
+          FIRE [Q]
+        </button>
         <button id="pause-btn" class="icon-btn" type="button" aria-label="Pause or resume game" title="Pause (P)" hidden>
           PAUSE
         </button>
@@ -50,7 +53,7 @@
         id="game-canvas"
         width="900"
         height="420"
-        aria-label="Ridge Runner playfield. Press Space, Up Arrow, or Click to jump."
+        aria-label="Ridge Runner playfield. Press Space, Up Arrow, or Click to jump, and Q to fire."
       ></canvas>
 
       <!-- Start Overlay -->
@@ -59,12 +62,12 @@
           <p class="overlay-kicker">HIMALAYAN NIGHT EXPEDITION</p>
           <h2 id="start-heading" class="overlay-title">RIDGE RUNNER</h2>
           <p class="overlay-desc">
-            Sprint across the moonlit snow ridge. Leap over jagged alpine boulders and glacial crevasses while catching glowing stars for <strong>+50</strong> bonus points.
+            Leap jagged boulders &amp; glacial crevasses, blast falling ice shards out of the sky for <strong>+25</strong>, and catch glowing stars for <strong>+50</strong>.
           </p>
 
           <div class="controls-row" aria-label="Controls">
             <span class="key-hint"><kbd>SPACE</kbd> / <kbd>↑</kbd> / <kbd>CLICK</kbd> Jump</span>
-            <span class="key-hint">Hold longer for higher leaps</span>
+            <span class="key-hint"><kbd>Q</kbd> Fire Blaster &nbsp;·&nbsp; Hold Jump for higher leaps</span>
           </div>
 
           <p id="start-best-banner" class="best-banner" hidden>
@@ -120,7 +123,7 @@
     </section>
 
     <footer class="footer-bar">
-      <span><kbd>SPACE</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> / Tap to jump</span>
+      <span><kbd>SPACE</kbd> / <kbd>↑</kbd> / <kbd>W</kbd> / Tap to jump &nbsp;·&nbsp; <kbd>Q</kbd> Fire</span>
       <span><kbd>P</kbd> Pause &nbsp;·&nbsp; <kbd>M</kbd> Sound</span>
     </footer>
   </main>

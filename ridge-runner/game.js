@@ -17,6 +17,9 @@
   const BASE_SPEED = 310;
   const MAX_SPEED = 690;
   const STAR_BONUS = 50;
+  const SHATTER_BONUS = 25;
+  const FIRE_COOLDOWN = 0.2;
+  const BULLET_SPEED = 840;
   const RESTART_LOCKOUT = 0.28;
 
   // localStorage keys
@@ -47,6 +50,7 @@
   const startBtn = document.getElementById('start-btn');
   const resumeBtn = document.getElementById('resume-btn');
   const restartBtn = document.getElementById('restart-btn');
+  const fireBtn = document.getElementById('fire-btn');
   const pauseBtn = document.getElementById('pause-btn');
   const muteBtn = document.getElementById('mute-btn');
 
@@ -216,6 +220,103 @@
       });
     }
 
+    playShoot() {
+      const ac = this.ensureContext();
+      if (!ac) return;
+      const now = ac.currentTime;
+
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      const filter = ac.createBiquadFilter();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(860, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.085);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(2200, now);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.11, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ac.destination);
+
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+
+    playShatter() {
+      const ac = this.ensureContext();
+      if (!ac) return;
+      const now = ac.currentTime;
+
+      // Crisp ice-burst noise
+      const bufferSize = Math.floor(ac.sampleRate * 0.09);
+      const buffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+      }
+      const noise = ac.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ac.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.setValueAtTime(1400, now);
+
+      const nGain = ac.createGain();
+      nGain.gain.setValueAtTime(0.09, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+      noise.connect(filter);
+      filter.connect(nGain);
+      nGain.connect(ac.destination);
+      noise.start(now);
+
+      // Crystalline dual-tone ping
+      [1240, 1680].forEach((freq, i) => {
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        const t0 = now + i * 0.025;
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t0);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.18, t0 + 0.09);
+
+        gain.gain.setValueAtTime(0.001, t0);
+        gain.gain.linearRampToValueAtTime(0.09, t0 + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.1);
+
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.11);
+      });
+    }
+
+    playRicochet() {
+      const ac = this.ensureContext();
+      if (!ac) return;
+      const now = ac.currentTime;
+
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1320, now);
+      osc.frequency.exponentialRampToValueAtTime(1920, now + 0.055);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.06, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    }
+
     playGameOver() {
       const ac = this.ensureContext();
       if (!ac) return;
@@ -357,7 +458,9 @@
     speed: BASE_SPEED,
     distance: 0,
     starPoints: 0,
+    shatterPoints: 0,
     starsCollected: 0,
+    shatteredCount: 0,
     score: 0,
     nextMilestone: 500,
     scrollFar: 0,
@@ -365,6 +468,7 @@
     scrollNear: 0,
     scrollGround: 0,
     nextSpawnX: W + 160,
+    nextFallTimer: 2.2,
     shakeTime: 0,
     shakeStrength: 0,
     gameoverLockout: 0,
@@ -373,6 +477,7 @@
     shootingStar: null,
     shootingStarTimer: 3.5,
     jumpHeld: false,
+    fireHeld: false,
   };
 
   const player = {
@@ -388,11 +493,17 @@
     runPhase: 0,
     squash: 0,
     footstepTimer: 0,
+    fireCooldown: 0,
+    muzzleFlash: 0,
+    aimAngle: -0.08,
+    recoil: 0,
   };
 
   let rocks = [];
   let crevasses = [];
   let collectibles = [];
+  let fallingHazards = [];
+  let bullets = [];
   let particles = [];
   let popups = [];
 
@@ -427,16 +538,20 @@
     state.speed = BASE_SPEED;
     state.distance = 0;
     state.starPoints = 0;
+    state.shatterPoints = 0;
     state.starsCollected = 0;
+    state.shatteredCount = 0;
     state.score = 0;
     state.nextMilestone = 500;
     state.nextSpawnX = W + 180;
+    state.nextFallTimer = 2.1;
     state.shakeTime = 0;
     state.shakeStrength = 0;
     state.gameoverLockout = 0;
     state.isNewBest = false;
     state.deathReason = '';
     state.jumpHeld = false;
+    state.fireHeld = false;
 
     player.y = GROUND_Y - player.h;
     player.vy = 0;
@@ -447,10 +562,16 @@
     player.runPhase = 0;
     player.squash = 0;
     player.footstepTimer = 0;
+    player.fireCooldown = 0;
+    player.muzzleFlash = 0;
+    player.aimAngle = -0.08;
+    player.recoil = 0;
 
     rocks = [];
     crevasses = [];
     collectibles = [];
+    fallingHazards = [];
+    bullets = [];
     particles = [];
     popups = [];
 
@@ -460,6 +581,7 @@
     startOverlay.hidden = true;
     pauseOverlay.hidden = true;
     gameoverOverlay.hidden = true;
+    fireBtn.hidden = false;
     pauseBtn.hidden = false;
     pauseBtn.textContent = 'PAUSE';
     syncHud();
@@ -495,6 +617,7 @@
     finalBestEl.textContent = String(highScore);
     newBestBadge.hidden = !state.isNewBest;
 
+    fireBtn.hidden = true;
     pauseBtn.hidden = true;
     pauseOverlay.hidden = true;
     gameoverOverlay.hidden = false;
@@ -515,7 +638,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Jump & Input Handling
+  // Jump, Gun & Input Handling
   // ---------------------------------------------------------------------------
   function executeJump() {
     player.vy = JUMP_VELOCITY;
@@ -525,6 +648,59 @@
     player.squash = -0.22;
     sound.playJump();
     spawnSnowPuff(player.x + player.w * 0.35, GROUND_Y, 8, -1);
+  }
+
+  function fireGun() {
+    if (state.mode !== 'playing' || player.fireCooldown > 0) return;
+
+    const muzzleX = player.x + player.w + 4;
+    const muzzleY = player.y + 18;
+
+    // Smart-lead aim toward nearest incoming falling obstacle in front/above the runner
+    let bestTarget = null;
+    let bestDistSq = Infinity;
+    for (const fh of fallingHazards) {
+      if (fh.x < player.x - 10 || fh.y < -18 || fh.y > GROUND_Y - 4) continue;
+      const dx = fh.x - muzzleX;
+      const dy = fh.y - muzzleY;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestTarget = fh;
+      }
+    }
+
+    let angle = -0.06; // Crisp slightly-elevated forward shot when sky is clear
+    if (bestTarget) {
+      const approxT = Math.sqrt(bestDistSq) / BULLET_SPEED;
+      const aimX = bestTarget.x + bestTarget.vx * approxT * 0.85;
+      const aimY = bestTarget.y + bestTarget.vy * approxT * 0.85;
+      const rawAngle = Math.atan2(aimY - muzzleY, Math.max(24, aimX - muzzleX));
+      angle = Math.max(-1.26, Math.min(0.16, rawAngle));
+    }
+
+    player.aimAngle = angle;
+    player.fireCooldown = FIRE_COOLDOWN;
+    player.muzzleFlash = 0.085;
+    player.recoil = 1;
+
+    bullets.push({
+      x: muzzleX,
+      y: muzzleY,
+      vx: Math.cos(angle) * BULLET_SPEED,
+      vy: Math.sin(angle) * BULLET_SPEED,
+      angle,
+      life: 1.2,
+    });
+
+    sound.playShoot();
+
+    // Small muzzle spark puff
+    spawnBurst(muzzleX + Math.cos(angle) * 6, muzzleY + Math.sin(angle) * 6, 4, [
+      '#ffffff',
+      '#79cde0',
+      '#f5ca5c',
+    ]);
   }
 
   function requestJumpPress() {
@@ -568,6 +744,11 @@
       if (!e.repeat) {
         requestJumpPress();
       }
+    } else if (e.code === 'KeyQ') {
+      e.preventDefault();
+      sound.ensureContext();
+      state.fireHeld = true;
+      fireGun();
     } else if (e.code === 'KeyP' || e.code === 'Escape') {
       if (state.mode === 'playing' || state.mode === 'paused') {
         e.preventDefault();
@@ -589,6 +770,8 @@
   window.addEventListener('keyup', (e) => {
     if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
       requestJumpRelease();
+    } else if (e.code === 'KeyQ') {
+      state.fireHeld = false;
     }
   });
 
@@ -618,6 +801,14 @@
     resetRun();
   });
 
+  fireBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    fireBtn.blur();
+    sound.ensureContext();
+    fireGun();
+  });
+
   pauseBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     pauseBtn.blur();
@@ -642,7 +833,7 @@
   });
 
   // ---------------------------------------------------------------------------
-  // Spawning: Rocks, Crevasses & Star Patterns
+  // Spawning: Rocks, Crevasses, Falling Sky Hazards & Star Patterns
   // ---------------------------------------------------------------------------
   function spawnStarArc(startX, baseY, count, spacing, arcLift) {
     for (let i = 0; i < count; i++) {
@@ -656,6 +847,30 @@
         collected: false,
       });
     }
+  }
+
+  function spawnFallingHazard() {
+    const speedRatio = (state.speed - BASE_SPEED) / (MAX_SPEED - BASE_SPEED);
+    const kind = Math.random() < 0.58 ? 'icicle' : 'avalanche';
+    const fallTime = Math.max(1.05, 1.55 - speedRatio * 0.36 + Math.random() * 0.25);
+    const vy = (GROUND_Y - 10) / fallTime;
+    const vx = -state.speed * (0.52 + Math.random() * 0.14);
+
+    // Aim trajectory so the falling hazard crosses in front of the player's zone
+    const targetX = player.x + 14 + Math.random() * 190;
+    const startX = Math.max(player.x + 150, Math.min(W - 24, targetX - vx * fallTime));
+
+    fallingHazards.push({
+      kind,
+      x: startX,
+      y: -26,
+      vx,
+      vy,
+      r: kind === 'icicle' ? 14 : 15,
+      rot: Math.random() * Math.PI * 2,
+      rotSpeed: kind === 'avalanche' ? (Math.random() < 0.5 ? -4.2 : 4.2) : 0,
+      trailTimer: 0,
+    });
   }
 
   function spawnHazardChunk() {
@@ -878,7 +1093,7 @@
 
     // Distance & total score
     state.distance += state.speed * dt * 0.085;
-    state.score = Math.floor(state.distance) + state.starPoints;
+    state.score = Math.floor(state.distance) + state.starPoints + state.shatterPoints;
 
     if (state.score >= state.nextMilestone) {
       sound.playMilestone();
@@ -889,13 +1104,29 @@
     // Timers
     if (player.coyoteTimer > 0) player.coyoteTimer -= dt;
     if (player.jumpBufferTimer > 0) player.jumpBufferTimer -= dt;
+    if (player.fireCooldown > 0) player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+    if (player.muzzleFlash > 0) player.muzzleFlash = Math.max(0, player.muzzleFlash - dt);
+    player.recoil *= Math.pow(0.0005, dt);
     player.squash *= Math.pow(0.001, dt);
+
+    // Allow holding Q for continuous rapid fire
+    if (state.fireHeld && player.fireCooldown <= 0) {
+      fireGun();
+    }
 
     // Move obstacles & collectibles
     const dx = state.speed * dt;
     state.nextSpawnX -= dx;
     if (state.nextSpawnX <= W + 140) {
       spawnHazardChunk();
+    }
+
+    // Spawn falling sky obstacles on an escalating rhythm
+    state.nextFallTimer -= dt;
+    if (state.nextFallTimer <= 0) {
+      spawnFallingHazard();
+      const speedRatio = (state.speed - BASE_SPEED) / (MAX_SPEED - BASE_SPEED);
+      state.nextFallTimer = Math.max(1.05, 2.35 - speedRatio * 1.1) + Math.random() * 0.7;
     }
 
     for (const c of crevasses) c.x -= dx;
@@ -906,6 +1137,90 @@
 
     for (const st of collectibles) st.x -= dx;
     collectibles = collectibles.filter((st) => !st.collected && st.x > -30);
+
+    // Update falling obstacles from top
+    for (const fh of fallingHazards) {
+      fh.x += fh.vx * dt;
+      fh.y += fh.vy * dt;
+      fh.rot += fh.rotSpeed * dt;
+      fh.trailTimer -= dt;
+      if (fh.trailTimer <= 0 && fh.y > 0) {
+        fh.trailTimer = 0.055;
+        particles.push({
+          x: fh.x + (Math.random() - 0.5) * 6,
+          y: fh.y - 6,
+          vx: -fh.vx * 0.15 + (Math.random() - 0.5) * 20,
+          vy: -35 - Math.random() * 25,
+          r: 2,
+          life: 0.22,
+          maxLife: 0.22,
+          color: fh.kind === 'icicle' ? '#b7ebff' : '#d2e5f0',
+          gravity: 40,
+        });
+      }
+
+      if (fh.y + fh.r >= GROUND_Y) {
+        fh.destroyed = true;
+        spawnBurst(fh.x, GROUND_Y - 4, 9,
+          fh.kind === 'icicle'
+            ? ['#eefaff', '#79cde0', '#4ba3c3']
+            : ['#d7eaf5', '#3e5e7a', '#23384a']
+        );
+      }
+    }
+    fallingHazards = fallingHazards.filter((fh) => !fh.destroyed && fh.x > -40);
+
+    // Update player bullets & check hits against falling hazards and rocks
+    for (const b of bullets) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+
+      if (b.x > W + 30 || b.y < -30 || b.y > GROUND_Y + 8) {
+        b.dead = true;
+        continue;
+      }
+
+      // Check hit against falling sky hazards (generous arcade hitbox)
+      for (const fh of fallingHazards) {
+        if (fh.destroyed) continue;
+        const ddx = b.x - fh.x;
+        const ddy = b.y - fh.y;
+        const hitR = fh.r + 12;
+        if (ddx * ddx + ddy * ddy <= hitR * hitR) {
+          fh.destroyed = true;
+          b.dead = true;
+          state.shatteredCount += 1;
+          state.shatterPoints += SHATTER_BONUS;
+          state.score = Math.floor(state.distance) + state.starPoints + state.shatterPoints;
+          sound.playShatter();
+          spawnBurst(
+            fh.x,
+            fh.y,
+            14,
+            fh.kind === 'icicle'
+              ? ['#ffffff', '#a6ecff', '#5ec2df', '#f5ca5c']
+              : ['#eef8fc', '#7ea3bd', '#3a556e', '#f5ca5c']
+          );
+          spawnPopup(fh.x, fh.y - 12, `+${SHATTER_BONUS} ✦`, '#79cde0');
+          break;
+        }
+      }
+
+      if (b.dead) continue;
+
+      // Ricochet sparks off solid ground granite boulders
+      for (const r of rocks) {
+        if (b.x >= r.x && b.x <= r.x + r.w && b.y >= GROUND_Y - r.h && b.y <= GROUND_Y) {
+          b.dead = true;
+          sound.playRicochet();
+          spawnBurst(b.x, b.y, 6, ['#fff6cc', '#f5ca5c', '#e66b42']);
+          break;
+        }
+      }
+    }
+    bullets = bullets.filter((b) => !b.dead && b.life > 0);
+    fallingHazards = fallingHazards.filter((fh) => !fh.destroyed);
 
     // Player vertical physics & crevasse detection
     const footX = player.x + player.w * 0.5;
@@ -970,7 +1285,7 @@
         st.collected = true;
         state.starsCollected += 1;
         state.starPoints += STAR_BONUS;
-        state.score = Math.floor(state.distance) + state.starPoints;
+        state.score = Math.floor(state.distance) + state.starPoints + state.shatterPoints;
         sound.playStar();
         spawnBurst(st.x, st.y, 12, ['#fff8cc', '#f5ca5c', '#ffd966', '#79cde0']);
         spawnPopup(st.x, st.y - 12, `+${STAR_BONUS} ★`, '#f5ca5c');
@@ -991,6 +1306,19 @@
 
       if (px2 > rx1 && px1 < rx2 && py2 > ry1 && py1 < ry2) {
         triggerGameOver('Clipped an alpine boulder');
+        return;
+      }
+    }
+
+    // Falling obstacle collision check
+    for (const fh of fallingHazards) {
+      const fDistX = pCenterX - fh.x;
+      const fDistY = pCenterY - fh.y;
+      const hitRadius = fh.r + 9;
+      if (fDistX * fDistX + fDistY * fDistY <= hitRadius * hitRadius) {
+        triggerGameOver(
+          fh.kind === 'icicle' ? 'Struck by a falling ice shard' : 'Hit by falling avalanche debris'
+        );
         return;
       }
     }
@@ -1573,17 +1901,41 @@
     ctx.fillStyle = '#f5986e';
     ctx.fillRect(2, -28 + bob, 4, 13);
 
-    // Swinging front arm
+    // Front arm holding retro alpine flare-blaster
+    const aimTilt = player.muzzleFlash > 0 || player.fireCooldown > 0 ? player.aimAngle : -0.08;
+    ctx.save();
+    ctx.translate(3, -24 + bob);
+    ctx.rotate(aimTilt);
+
+    const kick = player.recoil * 3.5;
     ctx.strokeStyle = '#cf5732';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(1, -25 + bob);
-    if (player.onGround) {
-      ctx.lineTo(2 - stride * 7, -16 + bob);
-    } else {
-      ctx.lineTo(9, -29 + bob);
-    }
+    ctx.moveTo(0, 0);
+    ctx.lineTo(8 - kick * 0.5, 0);
     ctx.stroke();
+
+    // Blaster body & glowing cyan barrel tip
+    ctx.fillStyle = '#22364a';
+    ctx.fillRect(6 - kick, -3, 11, 5);
+    ctx.fillStyle = '#5f849e';
+    ctx.fillRect(8 - kick, -2.5, 7, 2);
+    ctx.fillStyle = '#79cde0';
+    ctx.fillRect(15 - kick, -2, 3, 3);
+
+    // Bright muzzle flash when firing
+    if (player.muzzleFlash > 0) {
+      const flashR = 8 + player.muzzleFlash * 55;
+      const mGrad = ctx.createRadialGradient(20 - kick, -0.5, 1, 20 - kick, -0.5, flashR);
+      mGrad.addColorStop(0, '#ffffff');
+      mGrad.addColorStop(0.45, 'rgba(245, 202, 92, 0.85)');
+      mGrad.addColorStop(1, 'rgba(121, 205, 224, 0)');
+      ctx.fillStyle = mGrad;
+      ctx.beginPath();
+      ctx.arc(20 - kick, -0.5, flashR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
 
     // Head
     ctx.fillStyle = '#f2d3b8';
@@ -1609,6 +1961,132 @@
     ctx.fill();
 
     ctx.restore();
+  }
+
+  function drawFallingHazards() {
+    for (const fh of fallingHazards) {
+      // Pulsing top-edge warning chevron while incoming from upper sky
+      if (fh.y < 95 && fh.x > 16 && fh.x < W - 16) {
+        const pulse = 0.55 + 0.45 * Math.sin(state.worldTime * 18);
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = '#e66b42';
+        ctx.beginPath();
+        ctx.moveTo(fh.x, 22);
+        ctx.lineTo(fh.x - 8, 10);
+        ctx.lineTo(fh.x + 8, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fff5e6';
+        ctx.fillRect(fh.x - 1, 12, 2, 5);
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(fh.x, fh.y);
+
+      if (fh.kind === 'icicle') {
+        // Align icicle slightly along its diagonal fall angle
+        const fallAngle = Math.atan2(fh.vy, fh.vx) - Math.PI * 0.5;
+        ctx.rotate(fallAngle * 0.45);
+
+        // Soft icy aura for clear readability against dark sky
+        const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+        aura.addColorStop(0, 'rgba(136, 224, 245, 0.32)');
+        aura.addColorStop(1, 'rgba(136, 224, 245, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Faceted glacial icicle spear
+        ctx.fillStyle = '#5bb9d8';
+        ctx.beginPath();
+        ctx.moveTo(0, 18);
+        ctx.lineTo(-9, -6);
+        ctx.lineTo(-4, -16);
+        ctx.lineTo(4, -14);
+        ctx.lineTo(9, -5);
+        ctx.closePath();
+        ctx.fill();
+
+        // Bright moonlit crystal edge
+        ctx.fillStyle = '#dff7ff';
+        ctx.beginPath();
+        ctx.moveTo(0, 18);
+        ctx.lineTo(0, -14);
+        ctx.lineTo(4, -14);
+        ctx.lineTo(9, -5);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Tumbling snow-dusted avalanche boulder
+        ctx.rotate(fh.rot);
+
+        ctx.fillStyle = '#253c52';
+        ctx.beginPath();
+        ctx.moveTo(-14, -4);
+        ctx.lineTo(-6, -15);
+        ctx.lineTo(9, -12);
+        ctx.lineTo(15, 2);
+        ctx.lineTo(6, 14);
+        ctx.lineTo(-10, 11);
+        ctx.closePath();
+        ctx.fill();
+
+        // Lit rock facet
+        ctx.fillStyle = '#3f6280';
+        ctx.beginPath();
+        ctx.moveTo(-6, -15);
+        ctx.lineTo(9, -12);
+        ctx.lineTo(15, 2);
+        ctx.lineTo(0, 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Snow crust patch
+        ctx.fillStyle = '#e7f5fb';
+        ctx.beginPath();
+        ctx.moveTo(-10, -8);
+        ctx.lineTo(-6, -15);
+        ctx.lineTo(9, -12);
+        ctx.lineTo(5, -6);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawBullets() {
+    for (const b of bullets) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+
+      // Tapered glowing energy trail
+      const trailGrad = ctx.createLinearGradient(-22, 0, 8, 0);
+      trailGrad.addColorStop(0, 'rgba(121, 205, 224, 0)');
+      trailGrad.addColorStop(0.6, 'rgba(245, 202, 92, 0.85)');
+      trailGrad.addColorStop(1, '#ffffff');
+      ctx.fillStyle = trailGrad;
+      ctx.beginPath();
+      ctx.moveTo(-22, 0);
+      ctx.lineTo(6, -3.5);
+      ctx.lineTo(9, 0);
+      ctx.lineTo(6, 3.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bright core tip
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(5, 0, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
   }
 
   function drawSnowAndParticles() {
@@ -1661,6 +2139,8 @@
     drawRidgeAndCrevasses();
     drawRocks();
     drawCollectibleStars();
+    drawFallingHazards();
+    drawBullets();
     drawPlayer();
     drawSnowAndParticles();
 
